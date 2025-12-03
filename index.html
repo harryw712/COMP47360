@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NYC Off-Peak Guide (MVP)</title>
+    <!-- Leaflet -->
+    <link
+            rel="stylesheet"
+            href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+            crossorigin=""
+    />
+    <script
+            src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            crossorigin=""
+            defer
+    ></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+
+    <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+<header>
+    <h1 tabindex="0">Smart Crowd-Avoidance Guide for NYC Attractions</h1>
+    <p class="subtitle" aria-live="polite">Relative crowd map • Off-peak route planner • Simple trends</p>
+</header>
+
+<main>
+    <section id="map-panel" aria-label="Map Panel">
+        <div id="filters" role="region" aria-label="Filters">
+            <div class="filter-group">
+                <span class="label">Categories:</span>
+                <label><input type="checkbox" name="cat" value="landmark" checked /> Landmark</label>
+                <label><input type="checkbox" name="cat" value="museum" checked /> Museum</label>
+                <label><input type="checkbox" name="cat" value="view" checked /> View</label>
+                <label><input type="checkbox" name="cat" value="park" checked /> Park</label>
+            </div>
+            <div class="filter-group">
+                <label class="toggle">
+                    <input type="checkbox" id="onlyAccessible" />
+                    <span>Accessible venues only</span>
+                </label>
+            </div>
+        </div>
+
+        <div id="map" role="region" aria-label="NYC Map"></div>
+
+        <div id="legend" role="note" tabindex="0">
+            <div class="legend-row"><span class="swatch low"></span><span>Low (0–25%)</span></div>
+            <div class="legend-row"><span class="swatch med"></span><span>Medium (25–50%)</span></div>
+            <div class="legend-row"><span class="swatch busy"></span><span>Busy (50–75%)</span></div>
+            <div class="legend-row"><span class="swatch vhigh"></span><span>Very High (75–100%)</span></div>
+            <p class="caveat">Values are <strong>relative</strong> (not absolute); based on patterns and mock data.</p>
+        </div>
+    </section>
+
+    <aside id="side-panel" aria-label="Planner and Trends">
+        <section id="planner" aria-label="Route Planner">
+            <h2 tabindex="0">Route Planner</h2>
+            <div class="planner-controls">
+                <label class="mode-option mode-left" data-tooltip="Sort attractions by crowd level (lowest to highest)">
+                    <input type="radio" name="mode" value="least" checked /> Least-crowded
+                </label>
+                <label class="mode-option mode-center" data-tooltip="Sort attractions by distance (shortest travel time)">
+                    <input type="radio" name="mode" value="fastest" /> Fastest
+                </label>
+            </div>
+            <div class="time-selector">
+                <label for="startTime">Start Time:</label>
+                <select id="startTime">
+                    <option value="06:00">06:00</option>
+                    <option value="07:00">07:00</option>
+                    <option value="08:00">08:00</option>
+                    <option value="09:00" selected>09:00</option>
+                    <option value="10:00">10:00</option>
+                    <option value="11:00">11:00</option>
+                    <option value="12:00">12:00</option>
+                    <option value="13:00">13:00</option>
+                    <option value="14:00">14:00</option>
+                    <option value="15:00">15:00</option>
+                    <option value="16:00">16:00</option>
+                    <option value="17:00">17:00</option>
+                    <option value="18:00">18:00</option>
+                    <option value="19:00">19:00</option>
+                    <option value="20:00">20:00</option>
+                </select>
+            </div>
+
+            <div id="selected-list" class="selected-list" aria-live="polite"></div>
+
+            <div class="planner-footer">
+                <div class="metric">
+                    <div class="metric-label">Estimated Queue Reduction</div>
+                    <div id="queueReduction" class="metric-value">—%</div>
+                </div>
+                <div class="metric align-right">
+                    <div class="metric-label">Total Time</div>
+                    <div id="totalTime" class="metric-value">— min</div>
+                </div>
+            </div>
+
+            <button id="btnGenerate" disabled>Generate Route</button>
+            <p class="hint">Select 2–5 attractions (from map popups) to enable.</p>
+        </section>
+
+        <section id="trends" aria-label="Trends">
+            <h2 tabindex="0">Trends</h2>
+            <label for="trendSelect" class="sr">Choose attraction for trends</label>
+            <select id="trendSelect" aria-label="Choose attraction for trends"></select>
+            <canvas id="trendChart" width="320" height="200" aria-label="Relative crowd trend chart"></canvas>
+            <p id="trendInsight" class="insight">Best: —  •  Avoid: —  •  Avg wait: —</p>
+            <p class="footnote">Values are relative; may not reflect live conditions.</p>
+        </section>
+    </aside>
+</main>
+
+<section id="a11y-list" aria-label="Attractions list for keyboard navigation">
+    <h2>Attractions (Keyboard list)</h2>
+    <div id="attractionList" class="list"></div>
+</section>
+
+<footer>
+    <small>© Off-Peak Guide (MVP). Data is mock; for demo purposes only.</small>
+</footer>
+
+<!-- Route Itinerary Modal -->
+<div id="routeModal" class="modal" style="display: none;">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Route Itinerary</h2>
+            <div class="modal-actions">
+                <button id="copyRoute" class="action-btn">Copy</button>
+                <button id="downloadRoute" class="action-btn">Download</button>
+                <button id="closeModal" class="close-btn">&times;</button>
+            </div>
+        </div>
+        <div class="modal-body">
+            <div class="route-summary">
+                <span class="total-duration">Total ~ <span id="totalDuration">0</span> min</span>
+            </div>
+            <div id="routeList" class="route-list">
+                <!-- Route items will be generated here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
